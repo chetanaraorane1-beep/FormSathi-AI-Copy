@@ -1,0 +1,457 @@
+// FormSathi AI — multilingual voice-first form-filling demonstration.
+// This prototype keeps entered information in page memory only.
+
+const languageContent = {
+  hi: {
+    welcome: "नमस्ते! मैं FormSathi AI हूँ। मैं आपको आसान तरीके से फॉर्म भरने में मदद करूँगा। कृपया अपनी भाषा चुनिए।",
+    choose: "आप कौन-सा फॉर्म भरना चाहते हैं? कृपया रजिस्ट्रेशन, स्कूल एडमिशन या हेल्थकेयर फॉर्म चुनिए।",
+    questions: [
+      "आपका पूरा नाम क्या है?",
+      "आपका 10 अंकों का मोबाइल नंबर क्या है?",
+      "आपका पूरा पता क्या है?",
+      "आपका ईमेल पता क्या है?"
+    ],
+    help: [
+      "जैसा आपके आधिकारिक दस्तावेज़ पर लिखा है, वैसा नाम बताइए।",
+      "कृपया अपना 10 अंकों का मोबाइल नंबर धीरे-धीरे बोलिए।",
+      "अपना घर, सड़क, शहर और पिन कोड बताइए।",
+      "कृपया अपना ईमेल पता बोलिए।"
+    ],
+    labels: ["पूरा नाम", "मोबाइल नंबर", "पूरा पता", "ईमेल पता"],
+    ready: "माइक्रोफ़ोन दबाकर बोलिए",
+    listening: "मैं सुन रहा हूँ…",
+    unclear: "आवाज़ साफ़ नहीं आई। कृपया फिर से बोलिए या टाइप कीजिए।",
+    invalid: "कृपया जानकारी का प्रारूप जाँचें।",
+    confirm: "क्या यह जानकारी सही है?",
+    completed: "आपका नमूना फॉर्म पूरा हो गया है।"
+  },
+  mr: {
+    welcome: "नमस्कार! मी FormSathi AI आहे. मी तुम्हाला सोप्या पद्धतीने फॉर्म भरण्यास मदत करेन. कृपया तुमची भाषा निवडा.",
+    choose: "तुम्हाला कोणता फॉर्म भरायचा आहे? कृपया नोंदणी, शाळा प्रवेश किंवा आरोग्य नोंदणी फॉर्म निवडा.",
+    questions: [
+      "तुमचे पूर्ण नाव काय आहे?",
+      "तुमचा 10 अंकी मोबाईल नंबर काय आहे?",
+      "तुमचा पूर्ण पत्ता काय आहे?",
+      "तुमचा ईमेल पत्ता काय आहे?"
+    ],
+    help: [
+      "अधिकृत कागदपत्रावर आहे तसे नाव सांगा.",
+      "कृपया तुमचा 10 अंकी मोबाईल नंबर हळूहळू सांगा.",
+      "घर, रस्ता, शहर आणि पिन कोड सांगा.",
+      "कृपया तुमचा ईमेल पत्ता सांगा."
+    ],
+    labels: ["पूर्ण नाव", "मोबाईल नंबर", "पूर्ण पत्ता", "ईमेल पत्ता"],
+    ready: "मायक्रोफोन दाबून बोला",
+    listening: "मी ऐकत आहे…",
+    unclear: "आवाज स्पष्ट ऐकू आला नाही. पुन्हा सांगा किंवा टाइप करा.",
+    invalid: "कृपया माहितीचे स्वरूप तपासा.",
+    confirm: "ही माहिती बरोबर आहे का?",
+    completed: "तुमचा नमुना फॉर्म पूर्ण झाला आहे."
+  },
+  en: {
+    welcome: "Welcome to FormSathi AI. I will help you fill out a form one step at a time. Please choose your language.",
+    choose: "Which form would you like to fill? Please choose the registration, school admission, or healthcare sample form.",
+    questions: [
+      "What is your full name?",
+      "What is your 10-digit mobile number?",
+      "What is your full address?",
+      "What is your email address?"
+    ],
+    help: [
+      "Please say your name as it appears on your official document.",
+      "Please say your 10-digit mobile number slowly.",
+      "Tell me your house, street, city, and PIN code.",
+      "Please say your email address."
+    ],
+    labels: ["Full name", "Mobile number", "Full address", "Email address"],
+    ready: "Tap the microphone and speak",
+    listening: "Listening…",
+    unclear: "I could not hear that clearly. Please try again or type your answer.",
+    invalid: "Please check the answer format.",
+    confirm: "Is this information correct?",
+    completed: "Your sample form is complete."
+  }
+};
+
+const fieldDefinitions = [
+  { key: "name", validation: "name" },
+  { key: "mobile", validation: "mobile" },
+  { key: "address", validation: "address" },
+  { key: "email", validation: "email" }
+];
+
+const formNames = {
+  registration: { hi: "रजिस्ट्रेशन फॉर्म", mr: "नोंदणी फॉर्म", en: "Registration form" },
+  school: { hi: "स्कूल में दाखिले का फॉर्म", mr: "शाळा प्रवेश फॉर्म", en: "School admission form" },
+  health: { hi: "स्वास्थ्य पंजीकरण फॉर्म", mr: "आरोग्य नोंदणी फॉर्म", en: "Healthcare registration form" }
+};
+
+const languageNames = { hi: "Hindi", mr: "Marathi", en: "English" };
+const screenIds = ["welcomeScreen", "chooseScreen", "fillScreen", "reviewScreen", "completeScreen"];
+const screenNames = ["welcome", "choose", "fill", "review", "complete"];
+
+let selectedLanguage = "hi";
+let selectedForm = "registration";
+let currentFieldIndex = 0;
+let formAnswers = {};
+let speechRecognition = null;
+let toastTimeout = null;
+
+function getElement(id) {
+  return document.getElementById(id);
+}
+
+function showToast(message) {
+  const toast = getElement("toastMessage");
+  toast.textContent = message;
+  toast.classList.add("visible");
+  window.clearTimeout(toastTimeout);
+  toastTimeout = window.setTimeout(() => {
+    toast.classList.remove("visible");
+  }, 2800);
+}
+
+function speakText(message) {
+  if (!("speechSynthesis" in window)) {
+    showToast("Speech playback is not available in this browser.");
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = { hi: "hi-IN", mr: "mr-IN", en: "en-IN" }[selectedLanguage];
+  utterance.rate = 0.92;
+  window.speechSynthesis.speak(utterance);
+}
+
+function showScreen(screenName) {
+  screenIds.forEach((screenId, index) => {
+    getElement(screenId).classList.toggle("hidden", screenNames[index] !== screenName);
+  });
+
+  document.querySelectorAll(".step-indicator").forEach((indicator, index) => {
+    const stepName = indicator.dataset.step;
+    const currentIndex = screenNames.indexOf(screenName);
+    indicator.classList.toggle("active", stepName === screenName);
+    indicator.classList.toggle("done", index < currentIndex);
+  });
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function updateLanguage(languageCode, shouldSpeak = true) {
+  selectedLanguage = languageCode;
+
+  document.querySelectorAll(".language-option").forEach((button) => {
+    button.classList.toggle("selected", button.dataset.language === languageCode);
+  });
+
+  getElement("welcomeMessage").textContent = languageContent[languageCode].welcome;
+
+  if (shouldSpeak) {
+    speakText(languageContent[languageCode].welcome);
+  }
+}
+
+function announceChooseScreen() {
+  speakText(languageContent[selectedLanguage].choose);
+}
+
+function chooseForm(formCode) {
+  selectedForm = formCode;
+
+  document.querySelectorAll(".form-choice").forEach((button) => {
+    button.classList.toggle("selected", button.dataset.form === formCode);
+  });
+
+  speakText(formNames[formCode][selectedLanguage]);
+}
+
+function startForm() {
+  formAnswers = {};
+  currentFieldIndex = 0;
+  renderQuestion();
+  showScreen("fill");
+}
+
+function renderQuestion() {
+  const language = languageContent[selectedLanguage];
+  const currentField = fieldDefinitions[currentFieldIndex];
+
+  getElement("assistantQuestion").textContent = language.questions[currentFieldIndex];
+  getElement("assistantHelp").textContent = language.help[currentFieldIndex];
+  getElement("voiceStatus").textContent = language.ready;
+  getElement("microphoneHint").textContent = language.ready;
+  getElement("manualAnswer").value = "";
+  getElement("nextQuestionButton").disabled = !formAnswers[currentField.key];
+
+  const isLastQuestion = currentFieldIndex === fieldDefinitions.length - 1;
+  getElement("nextQuestionButton").textContent = isLastQuestion ? "Review answers →" : "Next question →";
+
+  renderAnswerFields();
+}
+
+function renderAnswerFields() {
+  const language = languageContent[selectedLanguage];
+  const list = getElement("answerFieldList");
+  list.innerHTML = "";
+
+  fieldDefinitions.forEach((field, index) => {
+    const row = document.createElement("div");
+    row.className = "answer-field";
+    if (index === currentFieldIndex) row.classList.add("current");
+
+    const labelArea = document.createElement("div");
+    labelArea.className = "answer-field-label";
+
+    const label = document.createElement("strong");
+    label.textContent = language.labels[index];
+
+    const status = document.createElement("small");
+    status.textContent = index === currentFieldIndex
+      ? "Current question"
+      : (formAnswers[field.key] ? "Completed" : "Not filled yet");
+
+    labelArea.append(label, status);
+
+    const value = document.createElement("span");
+    value.className = "answer-field-value";
+    value.textContent = formAnswers[field.key] || "—";
+
+    row.append(labelArea, value);
+    list.append(row);
+  });
+
+  const completedCount = fieldDefinitions.filter((field) => Boolean(formAnswers[field.key])).length;
+  getElement("answerCount").textContent = `${completedCount} of ${fieldDefinitions.length} completed`;
+  getElement("answerProgress").style.width = `${(completedCount / fieldDefinitions.length) * 100}%`;
+}
+
+function validateAnswer(fieldKey, answer) {
+  const trimmedAnswer = answer.trim();
+
+  if (!trimmedAnswer) return "Please enter an answer.";
+  if (fieldKey === "name" && trimmedAnswer.length < 2) return "Please enter your full name.";
+  if (fieldKey === "mobile" && !/^\d{10}$/.test(trimmedAnswer.replace(/\D/g, ""))) {
+    return "Please enter a 10-digit mobile number.";
+  }
+  if (fieldKey === "address" && trimmedAnswer.length < 5) return "Please enter a more complete address.";
+  if (fieldKey === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedAnswer)) {
+    return "Please enter a valid email address.";
+  }
+
+  return "";
+}
+
+function acceptAnswer(answer) {
+  const field = fieldDefinitions[currentFieldIndex];
+  const validationMessage = validateAnswer(field.key, answer);
+
+  if (validationMessage) {
+    showToast(validationMessage);
+    speakText(languageContent[selectedLanguage].invalid);
+    return false;
+  }
+
+  formAnswers[field.key] = answer.trim();
+  getElement("voiceStatus").textContent = `${languageContent[selectedLanguage].confirm} ${answer}`;
+  getElement("nextQuestionButton").disabled = false;
+  renderAnswerFields();
+  return true;
+}
+
+function useTypedAnswer() {
+  const typedValue = getElement("manualAnswer").value;
+  if (acceptAnswer(typedValue)) {
+    showToast("Answer added. You can continue.");
+  }
+}
+
+function moveToNextQuestion() {
+  const activeField = fieldDefinitions[currentFieldIndex];
+  if (!formAnswers[activeField.key]) {
+    showToast("Please answer this question first.");
+    return;
+  }
+
+  if (currentFieldIndex < fieldDefinitions.length - 1) {
+    currentFieldIndex += 1;
+    renderQuestion();
+    return;
+  }
+
+  renderReviewList();
+  showScreen("review");
+}
+
+function startVoiceRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    showToast("Voice input is not supported here. Please type your answer.");
+    return;
+  }
+
+  if (speechRecognition) {
+    try { speechRecognition.abort(); } catch (error) { /* No active recognition to stop. */ }
+  }
+
+  speechRecognition = new SpeechRecognition();
+  speechRecognition.lang = { hi: "hi-IN", mr: "mr-IN", en: "en-IN" }[selectedLanguage];
+  speechRecognition.interimResults = false;
+  speechRecognition.maxAlternatives = 1;
+
+  speechRecognition.onstart = () => {
+    getElement("microphoneButton").classList.add("listening");
+    getElement("voiceStatus").textContent = languageContent[selectedLanguage].listening;
+  };
+
+  speechRecognition.onresult = (event) => {
+    const recognizedText = event.results[0][0].transcript;
+    getElement("manualAnswer").value = recognizedText;
+    acceptAnswer(recognizedText);
+  };
+
+  speechRecognition.onerror = (event) => {
+    let message = languageContent[selectedLanguage].unclear;
+    if (event.error === "not-allowed") {
+      message = "Microphone permission denied. Allow microphone access or type your answer.";
+    }
+    getElement("voiceStatus").textContent = message;
+    showToast(message);
+  };
+
+  speechRecognition.onend = () => {
+    getElement("microphoneButton").classList.remove("listening");
+  };
+
+  try {
+    speechRecognition.start();
+  } catch (error) {
+    showToast("Could not start the microphone. Please use manual typing.");
+  }
+}
+
+function repeatCurrentQuestion() {
+  const language = languageContent[selectedLanguage];
+  speakText(`${language.questions[currentFieldIndex]} ${language.help[currentFieldIndex]}`);
+}
+
+function renderReviewList() {
+  const language = languageContent[selectedLanguage];
+  const list = getElement("reviewList");
+  list.innerHTML = "";
+
+  fieldDefinitions.forEach((field, index) => {
+    const item = document.createElement("div");
+    item.className = "review-item";
+
+    const content = document.createElement("div");
+    const label = document.createElement("small");
+    label.textContent = language.labels[index];
+    const value = document.createElement("strong");
+    value.textContent = formAnswers[field.key] || "Not provided";
+    content.append(label, value);
+
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+    editButton.addEventListener("click", () => editAnswer(index));
+
+    item.append(content, editButton);
+    list.append(item);
+  });
+}
+
+function editAnswer(fieldIndex) {
+  currentFieldIndex = fieldIndex;
+  showScreen("fill");
+  renderQuestion();
+  getElement("manualAnswer").value = formAnswers[fieldDefinitions[fieldIndex].key] || "";
+}
+
+function readAllAnswers() {
+  const language = languageContent[selectedLanguage];
+  const summary = fieldDefinitions.map((field, index) => {
+    return `${language.labels[index]}: ${formAnswers[field.key]}`;
+  }).join(". ");
+  speakText(summary);
+}
+
+function confirmDemoSubmission() {
+  const allFieldsCompleted = fieldDefinitions.every((field) => Boolean(formAnswers[field.key]));
+  if (!allFieldsCompleted) {
+    showToast("Please complete every field before confirming.");
+    return;
+  }
+
+  getElement("completedFormName").textContent = formNames[selectedForm]["en"];
+  getElement("completedLanguage").textContent = languageNames[selectedLanguage];
+  showScreen("complete");
+  speakText(languageContent[selectedLanguage].completed);
+}
+
+function resetApplication() {
+  if (speechRecognition) {
+    try { speechRecognition.abort(); } catch (error) { /* Recognition may already be stopped. */ }
+  }
+
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  formAnswers = {};
+  currentFieldIndex = 0;
+  selectedForm = "registration";
+
+  document.querySelectorAll(".form-choice").forEach((button) => {
+    button.classList.toggle("selected", button.dataset.form === "registration");
+  });
+
+  updateLanguage("hi", false);
+  showScreen("welcome");
+}
+
+function connectEventListeners() {
+  document.querySelectorAll(".language-option").forEach((button) => {
+    button.addEventListener("click", () => updateLanguage(button.dataset.language));
+  });
+
+  getElement("playWelcomeButton").addEventListener("click", () => {
+    speakText(languageContent[selectedLanguage].welcome);
+  });
+
+  getElement("continueAsGuestButton").addEventListener("click", () => {
+    showScreen("choose");
+    announceChooseScreen();
+  });
+
+  getElement("playChooseButton").addEventListener("click", announceChooseScreen);
+
+  document.querySelectorAll(".form-choice").forEach((button) => {
+    button.addEventListener("click", () => chooseForm(button.dataset.form));
+  });
+
+  getElement("beginFormButton").addEventListener("click", startForm);
+  getElement("microphoneButton").addEventListener("click", startVoiceRecognition);
+  getElement("repeatQuestionButton").addEventListener("click", repeatCurrentQuestion);
+  getElement("useManualAnswerButton").addEventListener("click", useTypedAnswer);
+  getElement("nextQuestionButton").addEventListener("click", moveToNextQuestion);
+  getElement("readAnswersButton").addEventListener("click", readAllAnswers);
+  getElement("confirmSubmissionButton").addEventListener("click", confirmDemoSubmission);
+  getElement("tryAgainButton").addEventListener("click", resetApplication);
+  getElement("startOverButton").addEventListener("click", resetApplication);
+
+  document.querySelectorAll("[data-go]").forEach((button) => {
+    button.addEventListener("click", () => showScreen(button.dataset.go));
+  });
+
+  getElement("manualAnswer").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") useTypedAnswer();
+  });
+}
+
+function initializeApplication() {
+  connectEventListeners();
+  updateLanguage("hi", false);
+  showScreen("welcome");
+}
+
+document.addEventListener("DOMContentLoaded", initializeApplication);
